@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Food Angel – Chatbot Dashboard</title>
+<script src="https://cdn.tailwindcss.com?v=3"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Segoe UI', Arial, sans-serif; background: #f1f5f9; }
+</style>
+<style>
+  body { font-family: 'Segoe UI', sans-serif; background: #f1f5f9; }
+  .badge-open     { background:#fef3c7;color:#92400e; }
+  .badge-resolved { background:#d1fae5;color:#065f46; }
+  .badge-online   { background:#d1fae5;color:#065f46; }
+  .badge-warning  { background:#fef3c7;color:#92400e; }
+  .badge-offline  { background:#fee2e2;color:#991b1b; }
+  .badge-ivm      { background:#dbeafe;color:#1e40af; }
+  .badge-internal { background:#ede9fe;color:#5b21b6; }
+  .badge-human    { background:#fce7f3;color:#9d174d; }
+  .chat-user { background:#e2f7cb; border-radius:12px 12px 4px 12px; }
+  .chat-bot  { background:#fff;    border-radius:12px 12px 12px 4px; }
+  ::-webkit-scrollbar { width:6px; } ::-webkit-scrollbar-thumb { background:#cbd5e1; border-radius:3px; }
+</style>
+</head>
+<body class="min-h-screen">
+
+<!-- Header -->
+<header class="bg-white shadow-sm sticky top-0 z-10">
+  <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 bg-green-600 rounded-xl flex items-center justify-center text-white font-bold text-lg">FA</div>
+      <div>
+        <h1 class="font-bold text-gray-900 text-lg leading-none">Food Angel 惜食堂</h1>
+        <p class="text-xs text-gray-500">WhatsApp Chatbot Operations Dashboard</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-3">
+      <span id="live-dot" class="inline-flex items-center gap-1.5 text-xs text-green-600 font-medium">
+        <span class="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span> Live
+      </span>
+      <button onclick="refresh()" class="text-xs bg-gray-100 hover:bg-gray-200 px-3 py-1.5 rounded-lg text-gray-600 transition">↻ Refresh</button>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+
+  <!-- Stats row -->
+  <div id="stats-row" class="grid grid-cols-2 md:grid-cols-4 gap-4"></div>
+
+  <!-- Charts + Machines -->
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+    <!-- Site breakdown chart -->
+    <div class="bg-white rounded-2xl shadow-sm p-5">
+      <h2 class="font-semibold text-gray-700 mb-4">Messages by Site</h2>
+      <canvas id="siteChart" height="180"></canvas>
+    </div>
+    <!-- Machine status -->
+    <div class="lg:col-span-2 bg-white rounded-2xl shadow-sm p-5">
+      <h2 class="font-semibold text-gray-700 mb-4">Machine Status</h2>
+      <div id="machine-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 overflow-y-auto max-h-56"></div>
+    </div>
+  </div>
+
+  <!-- Tickets + Conversations -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+
+    <!-- Escalation Tickets -->
+    <div class="bg-white rounded-2xl shadow-sm p-5">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="font-semibold text-gray-700">Escalation Tickets</h2>
+        <div class="flex gap-2 text-xs">
+          <button onclick="filterTickets('all')"      class="ticket-filter px-2 py-1 rounded bg-gray-100" data-v="all">All</button>
+          <button onclick="filterTickets('open')"     class="ticket-filter px-2 py-1 rounded"             data-v="open">Open</button>
+          <button onclick="filterTickets('resolved')" class="ticket-filter px-2 py-1 rounded"             data-v="resolved">Resolved</button>
+        </div>
+      </div>
+      <div id="tickets-list" class="space-y-2 overflow-y-auto max-h-80"></div>
+    </div>
+
+    <!-- Conversation Log -->
+    <div class="bg-white rounded-2xl shadow-sm p-5">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="font-semibold text-gray-700">Recent Conversations</h2>
+        <select id="site-filter" onchange="filterConversations()" class="text-xs border border-gray-200 rounded-lg px-2 py-1">
+          <option value="all">All Sites</option>
+          <option value="ivm">IVM</option>
+          <option value="hunghom">Hung Hom</option>
+          <option value="concordia">Concordia</option>
+        </select>
+      </div>
+      <div id="conv-list" class="space-y-2 overflow-y-auto max-h-80"></div>
+    </div>
+
+  </div>
+</main>
+
+<!-- Ticket detail modal -->
+<div id="modal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+  <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full p-6 space-y-4">
+    <div class="flex justify-between items-start">
+      <h3 class="font-bold text-gray-800 text-lg" id="modal-title">Ticket</h3>
+      <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600 text-xl">✕</button>
+    </div>
+    <div id="modal-body" class="text-sm text-gray-600 space-y-2 max-h-64 overflow-y-auto"></div>
+    <div id="modal-actions" class="flex gap-2 pt-2"></div>
+  </div>
+</div>
+
+<script>
+let allTickets = [], allMessages = [], ticketFilter = "all";
+
+// ── Stat card ──────────────────────────────────────────────────────────────
+function statCard(label, value, sub, color) {
+  return `<div class="bg-white rounded-2xl shadow-sm p-5">
+    <p class="text-xs text-gray-500 font-medium uppercase tracking-wide">${label}</p>
+    <p class="text-3xl font-bold text-${color}-600 mt-1">${value}</p>
+    ${sub ? `<p class="text-xs text-gray-400 mt-1">${sub}</p>` : ""}
+  </div>`;
+}
+
+// ── Load stats ──────────────────────────────────────────────────────────────
+async function loadStats() {
+  const s = await fetch("/api/stats").then(r=>r.json());
+  document.getElementById("stats-row").innerHTML = [
+    statCard("Messages Today",    s.messagesToday,   `${s.userMsgToday} from users`,           "blue"),
+    statCard("Active Sessions",   s.activeSessions,  "In last 30 minutes",                      "green"),
+    statCard("Open Tickets",      s.openTickets,     "Awaiting resolution",                     "amber"),
+    statCard("Resolved Tickets",  s.resolvedTickets, "All time",                                "purple"),
+  ].join("");
+
+  // Chart
+  const ctx = document.getElementById("siteChart").getContext("2d");
+  if (window._chart) window._chart.destroy();
+  window._chart = new Chart(ctx, {
+    type: "doughnut",
+    data: {
+      labels: ["IVM", "Hung Hom", "Concordia"],
+      datasets: [{ data: [s.bySite.ivm, s.bySite.hunghom, s.bySite.concordia],
+        backgroundColor: ["#3b82f6","#10b981","#8b5cf6"], borderWidth: 0 }]
+    },
+    options: { plugins: { legend: { position:"bottom", labels:{ font:{size:11} } } }, cutout:"60%" }
+  });
+}
+
+// ── Load machines ───────────────────────────────────────────────────────────
+async function loadMachines() {
+  const machines = await fetch("/api/machines").then(r=>r.json());
+  document.getElementById("machine-grid").innerHTML = machines.map(m => {
+    const icon = m.status==="online" ? "🟢" : m.status==="warning" ? "🟡" : "🔴";
+    const tempStr = m.temperature != null ? `${m.temperature}°C` : "N/A";
+    return `<div class="border border-gray-100 rounded-xl p-3 hover:bg-gray-50">
+      <div class="flex items-center justify-between mb-1">
+        <span class="font-semibold text-sm text-gray-800">${m.kioskId}</span>
+        <span class="badge-${m.status} text-xs px-2 py-0.5 rounded-full font-medium">${m.status}</span>
+      </div>
+      <p class="text-xs text-gray-500 truncate">${m.name}</p>
+      <div class="flex gap-3 mt-1.5 text-xs text-gray-400">
+        <span>🌡️ ${tempStr}</span><span>📦 ${m.stock} units</span>
+        ${m.issues.length ? `<span class="text-amber-500">⚠️ ${m.issues[0]}</span>` : ""}
+      </div>
+    </div>`;
+  }).join("");
+}
+
+// ── Load tickets ────────────────────────────────────────────────────────────
+async function loadTickets() {
+  allTickets = await fetch("/api/tickets").then(r=>r.json());
+  renderTickets();
+}
+
+function filterTickets(v) {
+  ticketFilter = v;
+  document.querySelectorAll(".ticket-filter").forEach(b => {
+    b.classList.toggle("bg-blue-100", b.dataset.v === v);
+    b.classList.toggle("text-blue-700", b.dataset.v === v);
+    b.classList.toggle("bg-gray-100", b.dataset.v !== v);
+  });
+  renderTickets();
+}
+
+function renderTickets() {
+  const filtered = ticketFilter === "all" ? allTickets : allTickets.filter(t=>t.status===ticketFilter);
+  document.getElementById("tickets-list").innerHTML = filtered.length === 0
+    ? `<p class="text-sm text-gray-400 text-center py-6">No tickets</p>`
+    : filtered.map(t => {
+      const ago = timeAgo(t.createdAt);
+      return `<div class="border border-gray-100 rounded-xl p-3 hover:bg-gray-50 cursor-pointer" onclick="openTicket('${t.id}')">
+        <div class="flex items-center justify-between">
+          <span class="font-mono text-xs text-gray-500">${t.id}</span>
+          <span class="badge-${t.status} text-xs px-2 py-0.5 rounded-full font-medium">${t.status}</span>
+        </div>
+        <p class="text-sm font-medium text-gray-800 mt-1 truncate">${t.issueType}</p>
+        <div class="flex gap-2 mt-1 items-center">
+          <span class="badge-${t.escalateTo} text-xs px-2 py-0.5 rounded-full">${t.escalateTo}</span>
+          <span class="text-xs text-gray-400">${t.site} · ${ago}</span>
+        </div>
+      </div>`;
+    }).join("");
+}
+
+function openTicket(id) {
+  const t = allTickets.find(x=>x.id===id);
+  if (!t) return;
+  document.getElementById("modal-title").textContent = `${t.id} — ${t.issueType}`;
+  document.getElementById("modal-body").innerHTML = `
+    <div class="grid grid-cols-2 gap-2">
+      <div><span class="text-gray-400">Site:</span> ${t.site}</div>
+      <div><span class="text-gray-400">Machine:</span> ${t.machineId||"—"}</div>
+      <div><span class="text-gray-400">Status:</span> ${t.status}</div>
+      <div><span class="text-gray-400">Escalated to:</span> ${t.escalateTo}</div>
+      <div class="col-span-2"><span class="text-gray-400">Contact:</span> ${t.phone}</div>
+    </div>
+    <div class="mt-3 p-3 bg-gray-50 rounded-xl">
+      <p class="text-xs font-medium text-gray-500 mb-1">Summary</p>
+      <p class="whitespace-pre-wrap text-xs">${t.summary}</p>
+    </div>
+    ${t.stepsLog?.length ? `<div class="mt-3 p-3 bg-gray-50 rounded-xl">
+      <p class="text-xs font-medium text-gray-500 mb-1">Conversation</p>
+      ${t.stepsLog.map(l=>`<p class="text-xs text-gray-600">${l}</p>`).join("")}
+    </div>` : ""}
+    ${t.resolvedAt ? `<p class="text-xs text-green-600 mt-2">✅ Resolved ${timeAgo(t.resolvedAt)}${t.notes ? " — "+t.notes : ""}</p>` : ""}
+  `;
+  const actions = document.getElementById("modal-actions");
+  actions.innerHTML = t.status === "open"
+    ? `<input id="resolve-notes" type="text" placeholder="Resolution notes (optional)" class="flex-1 text-sm border border-gray-200 rounded-lg px-3 py-1.5">
+       <button onclick="resolveTicket('${t.id}')" class="bg-green-600 text-white text-sm px-4 py-1.5 rounded-lg hover:bg-green-700">Mark Resolved</button>`
+    : `<p class="text-sm text-gray-400">This ticket has been resolved.</p>`;
+  document.getElementById("modal").classList.remove("hidden");
+}
+
+async function resolveTicket(id) {
+  const notes = document.getElementById("resolve-notes")?.value || "";
+  await fetch(`/api/tickets/${id}/resolve`, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({notes}) });
+  closeModal(); refresh();
+}
+function closeModal() { document.getElementById("modal").classList.add("hidden"); }
+
+// ── Load conversations ───────────────────────────────────────────────────────
+async function loadConversations() {
+  allMessages = await fetch("/api/conversations").then(r=>r.json());
+  filterConversations();
+}
+
+function filterConversations() {
+  const site = document.getElementById("site-filter").value;
+  const msgs = site === "all" ? allMessages : allMessages.filter(m=>m.site===site);
+  document.getElementById("conv-list").innerHTML = msgs.length === 0
+    ? `<p class="text-sm text-gray-400 text-center py-6">No messages yet</p>`
+    : msgs.map(m => {
+      const cls  = m.role === "user" ? "chat-user ml-6" : "chat-bot mr-6";
+      const align = m.role === "user" ? "items-end" : "items-start";
+      return `<div class="flex flex-col ${align}">
+        <div class="${cls} px-3 py-2 shadow-sm max-w-xs">
+          <p class="text-xs text-gray-500 mb-0.5">${m.name} · ${timeAgo(m.ts)}</p>
+          <p class="text-sm text-gray-800 whitespace-pre-wrap">${escHtml(m.text.slice(0,200))}${m.text.length>200?"…":""}</p>
+        </div>
+      </div>`;
+    }).join("");
+}
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+function timeAgo(iso) {
+  const diff = Math.floor((Date.now() - new Date(iso)) / 1000);
+  if (diff < 60)    return `${diff}s ago`;
+  if (diff < 3600)  return `${Math.floor(diff/60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff/3600)}h ago`;
+  return new Date(iso).toLocaleDateString("en-HK");
+}
+function escHtml(s) { return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\n/g,"<br>"); }
+
+async function refresh() {
+  await Promise.all([loadStats(), loadMachines(), loadTickets(), loadConversations()]);
+}
+
+refresh();
+setInterval(refresh, 30000);
+</script>
+</body>
+</html>
